@@ -1,13 +1,13 @@
 <p align="center"><img src="assets/icon.png" width="112" alt="SnapDart icon"></p>
 <h1 align="center">SnapDart · 瞬截</h1>
-<p align="center"><strong>游戏里按一下 F8，屏幕已经存好了。</strong><br>
+<p align="center"><strong>游戏里按一下 F8（或 Ctrl+Alt+S），屏幕已经存好了。</strong><br>
 面向 Windows 10/11 的低延迟一键截屏工具 · 原生 110 KB exe · 无控制台、无弹窗、不抢焦点</p>
 
 ---
 
 ## 它为什么快
 
-1. **系统级热键，不挂游戏。** `RegisterHotKey(F8)` + `MOD_NOREPEAT`；不装键盘钩子、不轮询键鼠、不注入/挂载任何游戏进程。按一下只往队列里放一个请求对象；从触达到抓屏线程开始处理（中位）仅 **0.02 ms**。
+1. **系统级热键，不挂游戏。** 同时注册 `F8` 与备用 `Ctrl+Alt+S`（`RegisterHotKey` + `MOD_NOREPEAT`）；不装键盘钩子、不轮询键鼠、不注入/挂载任何游戏进程。按一下只往队列里放一个请求对象；从触达到抓屏线程开始处理（中位）仅 **0.02 ms**。
 2. **抓屏和编码彻底拆开。**
    - 抓屏线程（优先级 AboveNormal）用 **DXGI Desktop Duplication** 取当前桌面画面（2560×1600 实测约 **7 ms**，含拷贝到 CPU 缓冲）。
    - 编码线程（优先级 BelowNormal）把画面写 JPEG/PNG 到磁盘（JPEG q92 约 **11–13 ms**，包含编码与写文件）。
@@ -44,17 +44,18 @@
 
 **直接运行：** 双击 `SnapDart.exe`（源码目录里在 `dist\SnapDart.exe`；便携压缩包内就在根目录）。没有窗口，只有系统托盘里的一个闪电图标。
 
-1. **按 `F8`** —— 屏幕右上角（鼠标所在的显示器）弹出提示并保存截图。
+1. **按 `F8` 或 `Ctrl+Alt+S`** —— 屏幕右上角（鼠标所在的显示器）弹出提示并保存截图。部分笔记本（如联想 Legion）的 F8 默认是多媒体键，这时直接按 **Ctrl+Alt+S**，或按 **Fn+F8**。
 2. 截图默认保存在 `%USERPROFILE%\Pictures\SnapDart\SnapDart_YYYYMMDD_HHmmss_fff.jpg`。
 3. **右键托盘图标**：`立即截屏` / `显示使用提示` / `打开截图文件夹` / `打开配置文件` / `查看性能日志` / `退出 SnapDart`。双击托盘图标也能截屏；从菜单点「立即截屏」会等 180 ms 让菜单收起再抓，不会把菜单截进去。
 4. 首次启动自动生成配置：`%APPDATA%\SnapDart\config.json`；性能日志：`%LOCALAPPDATA%\SnapDart\capture.log`（JSONL，每张图一行耗时）。
-5. 启动成功时右上角会弹出 **「SnapDart 已启动 · 按 F8 截屏」** 提示卡约 3 秒（不是主窗口；SnapDart 只驻留托盘）。再次双击 exe 会提示 **「SnapDart 已在运行」**，不会静默重开。
+5. 启动成功时右上角会弹出 **「SnapDart 已启动 · 按 F8 / Ctrl+Alt+S 截屏」** 提示卡约 3 秒（不是主窗口；SnapDart 只驻留托盘）。再次双击 exe 会提示 **「SnapDart 已在运行」**，不会静默重开。
 
 > **配置/图片目录不可写时自动回退。** 若 `%APPDATA%\SnapDart` 拒绝访问（受限沙盒、锁定配置、部分安全软件等），程序会依次尝试 `%LOCALAPPDATA%\SnapDart` → exe 同目录的 `config.json` → `%TEMP%\SnapDart`。首次回退会在 exe 同目录生成 `config.json`、`captures\` 和 `capture.log`。如果已配置的截图目录或日志路径不可写，也会自动回退到 exe 同目录下的 `captures\` / `capture.log`（日志记 `save_dir_fallback`）。想主动启用便携模式：`SnapDart.exe --portable`。
 >
 > **关闭已有 SnapDart 实例**：第二次双击 exe 不会开第二个实例，只会让托盘里的那个弹一句「已在运行」。
-> **F8 被别的程序占用**：启动时会弹出提示并退出；改 `hotkey` 后重启即可（见下）。
+> **F8 被别的程序占用**：会自动改用备用 `hotkey_alt`；两者都不可用才会弹出提示并退出。可在配置里改 `hotkey` / `hotkey_alt`。
 > **如果游戏以管理员身份运行**：也请右键 `SnapDart.exe` →「以管理员身份运行」，否则高完整性的游戏窗口可能收不到低权限进程的全局热键。
+> **低权限启动自动提升**：如果 SnapDart 被以低完整性（受限权限）启动——例如从聊天窗口里的文件链接点开——Windows 会拦截托盘图标和全局热键。v0.1.3 起会自动请求管理员权限重启（UAC 点「是」）。想确保正常启动，最稳妥的是在文件资源管理器里打开 exe 所在文件夹，直接双击 `SnapDart.exe`。
 
 ### 直接看它跑
 
@@ -80,6 +81,7 @@
 ```json
 {
   "hotkey": "F8",
+  "hotkey_alt": "Ctrl+Alt+S",
   "save_dir": "%USERPROFILE%\\Pictures\\SnapDart",
   "format": "jpeg",
   "backend": "auto",
@@ -89,6 +91,7 @@
   "toast_ms": 1300,
   "sound": false,
   "startup_balloon": true,
+  "elevate_if_restricted": true,
   "log_file": "%LOCALAPPDATA%\\SnapDart\\capture.log",
   "max_pending": 12
 }
@@ -97,6 +100,7 @@
 | 字段 | 说明 |
 | --- | --- |
 | `hotkey` | 全局热键。`F8`（默认）；支持 `F1`–`F24`、`A`–`Z`、`0`–`9`、`PrintScreen`、`Space` 等按键名，可加 `Ctrl` / `Alt` / `Shift` / `Win`，例如 `"Ctrl+Shift+F9"`。 |
+| `hotkey_alt` | 备用热键，默认 `Ctrl+Alt+S`（同时生效）。适合 F8 是多媒体键的笔记本；设为空字符串可关闭。 |
 | `save_dir` | 截图保存目录，支持 `%ENV%` 环境变量。不存在会自动创建。 |
 | `format` | `"jpeg"`（默认，约 0.85 MB / 张）或 `"png"`（无损，约 4 MB / 张）。 |
 | `backend` | `auto`（默认）：单显示器横屏用 DXGI，否则回退 GDI；`dxgi` 优先 DXGI；`gdi` 强制全虚拟桌面 BitBlt。 |
@@ -105,6 +109,7 @@
 | `toast` / `toast_ms` | 右上角提示卡开关与停留时间（200–15000 ms）。 |
 | `sound` | 保存成功后播放系统提示音，默认关。 |
 | `startup_balloon` | 启动时显示右上角欢迎提示卡（toast 关掉时退化为托盘气泡），默认开。 |
+| `elevate_if_restricted` | 检测到以低完整性（受限权限）启动时，自动弹出 UAC 请求管理员权限重启（默认 `true`）。普通权限启动不会弹 UAC。设为 `false` 可禁用（但低权限下托盘/热键可能失效）。 |
 | `log_file` | JSONL 性能日志路径；留空用默认，写不进去也不会影响截屏。 |
 | `max_pending` | 最多允许多少个请求在排队（默认 12），超过会提示「截屏太快了」，防止狂按爆内存。 |
 
@@ -147,11 +152,17 @@
 
 **Windows SmartScreen 提示「Windows 已保护你的电脑」**：SnapDart 没有商业代码签名证书，新编译的未签名 exe 会被 SmartScreen 拦一下，并不等于报毒。确认来源可信后：点 **「更多信息」→「仍要运行」**。如果压缩包来自网络、反复弹提示，可右键 zip → 属性 → 勾选「解除锁定」后再解压；或对解压目录里的文件执行 `Get-ChildItem -LiteralPath '解压目录' -File | Unblock-File`。不建议为此全局关闭 SmartScreen。
 
-**双击后看不到窗口，以为没启动**：SnapDart 是托盘常驻工具，**没有主窗口**。启动成功时右上角会弹出「SnapDart 已启动」提示卡（v0.1.2 起）；Windows 11 可能把新的托盘图标收进右下角 `^`（显示隐藏的图标）里，展开就能看到闪电图标。确认方法：按 F8 是否弹「已保存」提示卡；或看 exe 同目录的 `capture.log` 有没有新增记录。退出：右键托盘闪电图标 → 退出 SnapDart（或任务管理器结束 SnapDart）。
+**双击后看不到窗口，以为没启动**：SnapDart 是托盘常驻工具，**没有主窗口**。启动成功时右上角会弹出「SnapDart 已启动」提示卡（v0.1.2 起）；Windows 11 可能把新的托盘图标收进右下角 `^`（显示隐藏的图标）里，展开就能看到闪电图标。确认方法：按 F8 或 Ctrl+Alt+S 是否弹「已保存」提示卡；或看 exe 同目录的 `capture.log` 有没有新增记录。退出：右键托盘闪电图标 → 退出 SnapDart（或任务管理器结束 SnapDart）。
 
 **提示「读取配置失败：对路径 ...AppData\Roaming\SnapDart 的访问被拒绝」**：这是 v0.1.0 初始版本在 AppData 不可写的环境下的问题；当前版本已修复。现在会自动回退到 exe 同目录的 `config.json` 和 `captures\`，也可以显式运行 `SnapDart.exe --portable`。如果目录和 exe 都不可写，可把整个文件夹放到 `D:\SnapDart` 这类你有写权限的位置。
 
-**按 F8 没反应**：先看托盘是否有闪电图标；若游戏以管理员身份运行，SnapDart 也需要右键「以管理员身份运行」。F8 被占用时启动会弹提示，把 `hotkey` 改成 `Ctrl+Shift+F9` 等后重启。打开 `capture.log` 能看到最近一次触发有没有成功。
+**按 F8 没反应 / 右下角没有闪电图标**：
+
+- **先看是不是被低权限启动了。** 从聊天窗口里的文件链接点开、或宿主程序本身是受限权限时，SnapDart 会继承 Windows 的低完整性令牌：这种进程会被系统拦截托盘图标，也收不到全局热键。**v0.1.3 起**检测到这种情况会自动弹出 UAC（用户账户控制）请求管理员权限重启，请点「是」；若点了「否」，请右键 `SnapDart.exe` →「以管理员身份运行」，或用文件资源管理器打开 exe 所在文件夹后直接双击它。
+- **联想 Legion 等笔记本的 F8 常常是多媒体/功能键**，默认只发功能键动作。请直接按备用热键 **Ctrl+Alt+S**，或按 **Fn+F8**，或先按 **Fn+Esc** 切换 FnLock 再按 F8。
+- **Windows 11 的新托盘图标默认藏在右下角 `^` 里**；先展开看看。
+- 如果游戏以管理员身份运行，SnapDart 也要以管理员身份运行。
+- 仍无反应时，看 exe 同目录的 `capture.log` 有没有新增记录（v0.1.3 还会在启动异常时记录事件）；把最后几行发我即可继续定位。
 
 ---
 
@@ -193,6 +204,7 @@ snapdart/
 │  ├─ ToastForm.cs        # 不抢焦点的自绘提示卡
 │  ├─ Config.cs           # JSON 配置 + 默认值 + 环境变量展开
 │  ├─ Hotkey.cs           # "F8"/"Ctrl+Shift+F9" → RegisterHotKey
+│  ├─ Integrity.cs        # 检测低完整性（受限）启动 → 触发 UAC 重启
 │  ├─ Native.cs           # Win32 P/Invoke
 │  └─ Benchmark.cs        # 合成基准
 ├─ lib/                   # SharpDX 4.2.0 net45 DLL
@@ -209,7 +221,7 @@ snapdart/
 ### 架构一句话
 
 ```
-RegisterHotKey(F8) ──WM_HOTKEY──▶ 只入队（<0.2 ms）
+RegisterHotKey(F8 / Ctrl+Alt+S) ──WM_HOTKEY──▶ 只入队（<0.2 ms）
         │
         ▼ 抓屏线程（AboveNormal）        ▼ 编码线程（BelowNormal, STA）
  AcquireNextFrame / BitBlt        JPEG/PNG → 原子落盘 → 可选剪贴板

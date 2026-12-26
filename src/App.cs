@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
@@ -24,7 +25,7 @@ namespace SnapDart
 
         protected override void WndProc(ref Message m)
         {
-            if (m.Msg == Native.WM_HOTKEY && m.WParam.ToInt64() == Native.HOTKEY_ID)
+            if (m.Msg == Native.WM_HOTKEY)
             {
                 Action handler = HotkeyPressed;
                 if (handler != null) handler();
@@ -45,18 +46,20 @@ namespace SnapDart
     {
         private readonly AppConfig _cfg;
         private readonly string _configPath;
-        private readonly HotkeySpec _hotkey;
+        private readonly List<HotkeySpec> _hotkeys;
+        private readonly string _hotkeyText;
         private readonly SnapDartWindow _window;
         private readonly NotifyIcon _icon;
         private readonly ToastForm _toast;
         private readonly CapturePipeline _pipeline;
         private bool _cleaned;
 
-        public TrayAppContext(AppConfig cfg, string configPath, HotkeySpec hotkey)
+        public TrayAppContext(AppConfig cfg, string configPath, IList<HotkeySpec> hotkeys)
         {
             _cfg = cfg;
             _configPath = configPath;
-            _hotkey = hotkey;
+            _hotkeys = new List<HotkeySpec>();
+            if (hotkeys != null) foreach (HotkeySpec hk in hotkeys) if (hk != null) _hotkeys.Add(hk);
             try
             {
                 _window = new SnapDartWindow();
@@ -64,13 +67,23 @@ namespace SnapDart
                 _window.HotkeyPressed += delegate { Trigger("hotkey"); };
                 _window.InfoRequested += delegate { ShowAlreadyRunningToast(); };
 
-                if (!Native.RegisterHotKey(handle, Native.HOTKEY_ID,
-                        hotkey.Modifiers | Native.MOD_NOREPEAT, hotkey.VirtualKey))
+                List<string> active = new List<string>();
+                List<string> failed = new List<string>();
+                for (int i = 0; i < _hotkeys.Count; i++)
                 {
-                    int err = System.Runtime.InteropServices.Marshal.GetLastWin32Error();
-                    throw new InvalidOperationException("无法注册全局热键 " + hotkey.Text +
-                        "（Win32 错误 " + err + "）。可能已被其他程序或游戏占用；请修改配置文件里的 hotkey 后重试。");
+                    HotkeySpec hk = _hotkeys[i];
+                    if (Native.RegisterHotKey(handle, Native.HOTKEY_ID + i,
+                            hk.Modifiers | Native.MOD_NOREPEAT, hk.VirtualKey))
+                        active.Add(hk.Text);
+                    else
+                        failed.Add(hk.Text + " (Win32 " + System.Runtime.InteropServices.Marshal.GetLastWin32Error() + ")");
                 }
+                if (active.Count == 0)
+                    throw new InvalidOperationException("无法注册任何全局热键：" + string.Join("；", failed.ToArray()) +
+                        "。可能已被其他程序或游戏占用；请修改配置文件里的 hotkey / hotkey_alt 后重试。");
+                _hotkeyText = string.Join(" / ", active.ToArray());
+                if (failed.Count > 0)
+                    CaptureLogger.WriteEvent(_cfg.log_file, "hotkey_conflict", string.Join("；", failed.ToArray()));
 
                 if (_cfg.toast)
                 {
@@ -91,7 +104,7 @@ namespace SnapDart
         private NotifyIcon CreateTrayIcon()
         {
             ContextMenuStrip menu = new ContextMenuStrip();
-            ToolStripMenuItem captureItem = new ToolStripMenuItem("立即截屏  " + _hotkey.Text);
+            ToolStripMenuItem captureItem = new ToolStripMenuItem("立即截屏  " + _hotkeyText);
             try { captureItem.Font = new Font(menu.Font, FontStyle.Bold); } catch { }
             captureItem.Click += delegate { DelayTrigger("tray"); };
             menu.Items.Add(captureItem);
@@ -115,7 +128,8 @@ namespace SnapDart
             NotifyIcon icon = new NotifyIcon();
             try { icon.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
             if (icon.Icon == null) icon.Icon = SystemIcons.Application;
-            icon.Text = "SnapDart 瞬截 · " + _hotkey.Text + " 截屏";
+            string tip = "SnapDart 瞬截 · " + _hotkeyText + " 截屏";
+            icon.Text = tip.Length > 63 ? tip.Substring(0, 63) : tip;
             icon.ContextMenuStrip = menu;
             icon.Visible = true;
             icon.DoubleClick += delegate { Trigger("tray-doubleclick"); };
@@ -196,9 +210,9 @@ namespace SnapDart
             try
             {
                 if (_toast != null && _cfg.toast)
-                    _toast.ShowToast("SnapDart 已启动 · 按 " + _hotkey.Text + " 截屏", _cfg.save_dir, 3000);
+                    _toast.ShowToast("SnapDart 已启动 · 按 " + _hotkeyText + " 截屏", _cfg.save_dir, 3000);
                 else if (_icon != null)
-                    _icon.ShowBalloonTip(2500, "SnapDart 已启动", "按 " + _hotkey.Text + " 截屏 · 截图存到 " + _cfg.save_dir, ToolTipIcon.Info);
+                    _icon.ShowBalloonTip(2500, "SnapDart 已启动", "按 " + _hotkeyText + " 截屏 · 截图存到 " + _cfg.save_dir, ToolTipIcon.Info);
             }
             catch { }
         }
@@ -210,10 +224,10 @@ namespace SnapDart
             try
             {
                 if (_toast != null && _cfg.toast)
-                    _toast.ShowToast("SnapDart 已在运行 · 按 " + _hotkey.Text + " 截屏",
+                    _toast.ShowToast("SnapDart 已在运行 · 按 " + _hotkeyText + " 截屏",
                         "右下角托盘的闪电图标：右键可打开文件夹、配置或退出", 2800);
                 else if (_icon != null)
-                    _icon.ShowBalloonTip(2500, "SnapDart 已在运行", "按 " + _hotkey.Text + " 截屏 · 右键托盘闪电图标可打开文件夹或退出", ToolTipIcon.Info);
+                    _icon.ShowBalloonTip(2500, "SnapDart 已在运行", "按 " + _hotkeyText + " 截屏 · 右键托盘闪电图标可打开文件夹或退出", ToolTipIcon.Info);
             }
             catch { }
         }

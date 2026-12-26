@@ -29,6 +29,7 @@ TOAST_TITLE = "SnapDart Toast"
 WM_HOTKEY = 0x0312
 HOTKEY_ID = 0x5344
 VK_F8 = 0x77
+VK_S = 0x53
 MOD_ALT = 0x0001
 MOD_CONTROL = 0x0002
 MOD_SHIFT = 0x0004
@@ -87,6 +88,7 @@ def read_jsonl(path):
 def write_config(path, save_dir, log_file, **overrides):
     cfg = {
         "hotkey": "F8",
+        "hotkey_alt": "Ctrl+Alt+S",
         "save_dir": str(save_dir),
         "format": "jpeg",
         "backend": "auto",
@@ -96,6 +98,7 @@ def write_config(path, save_dir, log_file, **overrides):
         "toast_ms": 250,
         "sound": False,
         "startup_balloon": False,
+        "elevate_if_restricted": False,
         "log_file": str(log_file),
         "max_pending": 12,
     }
@@ -184,7 +187,7 @@ class TestCli(SnapDartTestCase):
         self.assertIn("--once", p.out)
         p = self.run_cli("--version")
         self.assertEqual(p.returncode, 0, p.err)
-        self.assertIn("0.1.2", p.out)
+        self.assertIn("0.1.3", p.out)
 
     def test_once_auto_writes_report_log_and_image(self):
         cfg_path = self.tmp / "config.json"
@@ -301,6 +304,14 @@ class TestTrayHotkey(SnapDartTestCase):
         self.assertEqual(kernel32.GetLastError(), 1409)
         if conflict:
             user32.UnregisterHotKey(None, 0x7E02)
+
+        # The alternate combo must be registered too.
+        kernel32.SetLastError(0)
+        alt_conflict = user32.RegisterHotKey(None, 0x7E06, MOD_CONTROL | MOD_ALT, VK_S)
+        self.assertFalse(alt_conflict, "the app did not register the alternate Ctrl+Alt+S hotkey")
+        self.assertEqual(kernel32.GetLastError(), 1409)
+        if alt_conflict:
+            user32.UnregisterHotKey(None, 0x7E06)
 
         fg_before = user32.GetForegroundWindow()
         tr = self.run_cli("--trigger")

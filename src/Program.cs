@@ -14,8 +14,8 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Low-latency one-key screenshot tool for games.")]
 [assembly: AssemblyCompany("SnapDart")]
 [assembly: AssemblyProduct("SnapDart")]
-[assembly: AssemblyVersion("0.1.2.0")]
-[assembly: AssemblyFileVersion("0.1.2.0")]
+[assembly: AssemblyVersion("0.1.3.0")]
+[assembly: AssemblyFileVersion("0.1.3.0")]
 
 namespace SnapDart
 {
@@ -37,7 +37,7 @@ namespace SnapDart
 
     internal static class Program
     {
-        public const string Version = "0.1.2";
+        public const string Version = "0.1.3";
         public const string WindowTitle = "SnapDart.MessageWindow.v1";
         public const int WM_SHOWINFO = 0x8000 + 2;
         private const string MutexName = "Local\\SnapDart.SingleInstance.v1";
@@ -364,9 +364,34 @@ namespace SnapDart
 
         private static int RunTray(AppConfig cfg, string configPath)
         {
-            HotkeySpec hotkey;
-            try { hotkey = HotkeySpec.Parse(cfg.hotkey); }
+            // If another instance is already alive, notify it instead of starting a second one.
+            IntPtr runningWindow = Native.FindWindow(null, WindowTitle);
+            if (runningWindow != IntPtr.Zero)
+            {
+                Native.PostMessage(runningWindow, WM_SHOWINFO, IntPtr.Zero, IntPtr.Zero);
+                return 0;
+            }
+
+            // A Low-integrity launch cannot add a tray icon and may not receive global hotkeys (UIPI).
+            // Do not try to run crippled: ask Windows to relaunch us with normal/elevated rights (UAC once).
+            if (cfg.elevate_if_restricted && Integrity.IsLowIntegrity())
+                return RelaunchElevated(configPath);
+
+            List<HotkeySpec> hotkeys = new List<HotkeySpec>();
+            try { hotkeys.Add(HotkeySpec.Parse(cfg.hotkey)); }
             catch (Exception ex) { return Fatal(null, "热键配置错误：" + ex.Message); }
+            if (!string.IsNullOrWhiteSpace(cfg.hotkey_alt))
+            {
+                try
+                {
+                    HotkeySpec alt = HotkeySpec.Parse(cfg.hotkey_alt);
+                    bool duplicate = false;
+                    foreach (HotkeySpec existingSpec in hotkeys)
+                        if (existingSpec.Modifiers == alt.Modifiers && existingSpec.VirtualKey == alt.VirtualKey) duplicate = true;
+                    if (!duplicate) hotkeys.Add(alt);
+                }
+                catch (Exception ex) { return Fatal(null, "备用热键 hotkey_alt 配置错误：" + ex.Message); }
+            }
 
             bool createdNew;
             using (Mutex mutex = new Mutex(true, MutexName, out createdNew))
@@ -381,7 +406,7 @@ namespace SnapDart
                 {
                     Application.EnableVisualStyles();
                     Application.SetCompatibleTextRenderingDefault(false);
-                    using (TrayAppContext context = new TrayAppContext(cfg, configPath, hotkey))
+                    using (TrayAppContext context = new TrayAppContext(cfg, configPath, hotkeys))
                     {
                         Application.Run(context);
                     }
@@ -395,6 +420,42 @@ namespace SnapDart
                 {
                     try { mutex.ReleaseMutex(); } catch { }
                 }
+            }
+        }
+
+        private static int RelaunchElevated(string configPath)
+        {
+            try
+            {
+                ProcessStartInfo psi = new ProcessStartInfo();
+                psi.FileName = Application.ExecutablePath;
+                psi.Arguments = "--config \"" + configPath.Replace("\"", "\\\"") + "\"";
+                psi.UseShellExecute = true;
+                psi.Verb = "runas";
+                psi.WorkingDirectory = Path.GetDirectoryName(Application.ExecutablePath);
+                Process.Start(psi);
+                return 0;
+            }
+            catch (System.ComponentModel.Win32Exception ex)
+            {
+                if (ex.NativeErrorCode == 1223) // ERROR_CANCELLED: user declined the UAC prompt
+                {
+                    try
+                    {
+                        MessageBox.Show("SnapDart 现在是以低权限被启动的（例如从聊天里的文件链接点开）。\n" +
+                            "在这种权限下，Windows 会屏蔽托盘图标和全局热键，所以刚才看不到图标、按 F8 也没反应。\n\n" +
+                            "刚才没有获得管理员权限，无法自动重启。\n请右键 SnapDart.exe →「以管理员身份运行」，" +
+                            "或者用文件资源管理器打开 exe 所在文件夹后直接双击它。",
+                            "SnapDart 需要正常权限", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    }
+                    catch { }
+                    return 1;
+                }
+                return Fatal(null, "需要管理员权限重新启动失败：" + ex.Message);
+            }
+            catch (Exception ex)
+            {
+                return Fatal(null, "需要管理员权限重新启动失败：" + ex.Message);
             }
         }
 
@@ -438,8 +499,8 @@ namespace SnapDart
             Console.WriteLine("  --report <path>    --once / --benchmark 的结果写入 JSON 文件");
             Console.WriteLine();
             Console.WriteLine("配置字段（JSON）：");
-            Console.WriteLine("  hotkey, save_dir, format, backend, jpeg_quality, clipboard, toast, toast_ms,");
-            Console.WriteLine("  sound, startup_balloon, log_file, max_pending");
+            Console.WriteLine("  hotkey, hotkey_alt, save_dir, format, backend, jpeg_quality, clipboard, toast, toast_ms,");
+            Console.WriteLine("  sound, startup_balloon, elevate_if_restricted, log_file, max_pending");
             Console.WriteLine("详细说明见 README.md。");
         }
     }

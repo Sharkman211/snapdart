@@ -10,6 +10,7 @@ namespace SnapDart
     public sealed class AppConfig
     {
         public string hotkey { get; set; }
+        public string hotkey_alt { get; set; }
         public string save_dir { get; set; }
         public string format { get; set; }
         public string backend { get; set; }
@@ -19,12 +20,14 @@ namespace SnapDart
         public int toast_ms { get; set; }
         public bool sound { get; set; }
         public bool startup_balloon { get; set; }
+        public bool elevate_if_restricted { get; set; }
         public string log_file { get; set; }
         public int max_pending { get; set; }
 
         public AppConfig()
         {
             hotkey = "F8";
+            hotkey_alt = "Ctrl+Alt+S";
             save_dir = @"%USERPROFILE%\Pictures\SnapDart";
             format = "jpeg";
             backend = "auto";
@@ -34,6 +37,7 @@ namespace SnapDart
             toast_ms = 1300;
             sound = false;
             startup_balloon = true;
+            elevate_if_restricted = true;
             log_file = @"%LOCALAPPDATA%\SnapDart\capture.log";
             max_pending = 12;
         }
@@ -122,6 +126,8 @@ namespace SnapDart
         public static void Normalize(AppConfig cfg)
         {
             if (string.IsNullOrWhiteSpace(cfg.hotkey)) cfg.hotkey = "F8";
+            if (cfg.hotkey_alt == null) cfg.hotkey_alt = "";
+            else cfg.hotkey_alt = cfg.hotkey_alt.Trim();
             if (string.IsNullOrWhiteSpace(cfg.save_dir)) cfg.save_dir = @"%USERPROFILE%\Pictures\SnapDart";
             cfg.save_dir = Environment.ExpandEnvironmentVariables(cfg.save_dir.Trim());
             if (cfg.format == null) cfg.format = "jpeg";
@@ -236,6 +242,7 @@ namespace SnapDart
             StringBuilder sb = new StringBuilder();
             sb.AppendLine("{");
             AppendString(sb, "hotkey", cfg.hotkey, js, true);
+            AppendString(sb, "hotkey_alt", cfg.hotkey_alt ?? "", js, true);
             AppendString(sb, "save_dir", cfg.save_dir, js, true);
             AppendString(sb, "format", cfg.format, js, true);
             AppendString(sb, "backend", cfg.backend, js, true);
@@ -245,6 +252,7 @@ namespace SnapDart
             AppendNumber(sb, "toast_ms", cfg.toast_ms, true);
             AppendBool(sb, "sound", cfg.sound, true);
             AppendBool(sb, "startup_balloon", cfg.startup_balloon, true);
+            AppendBool(sb, "elevate_if_restricted", cfg.elevate_if_restricted, true);
             AppendString(sb, "log_file", cfg.log_file, js, true);
             AppendNumber(sb, "max_pending", cfg.max_pending, false);
             sb.AppendLine("}");

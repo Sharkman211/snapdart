@@ -1,5 +1,6 @@
 {
   "hotkey": "F8",
+  "hotkey_alt": "Ctrl+Alt+S",
   "save_dir": "%USERPROFILE%\\Pictures\\SnapDart",
   "format": "jpeg",
   "backend": "auto",
@@ -9,6 +10,7 @@
   "toast_ms": 1300,
   "sound": false,
   "startup_balloon": true,
+  "elevate_if_restricted": true,
   "log_file": "%LOCALAPPDATA%\\SnapDart\\capture.log",
   "max_pending": 12
 }
