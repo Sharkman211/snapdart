@@ -1,0 +1,36 @@
+{
+  "count": 12,
+  "backend": "DXGI Desktop Duplication",
+  "trigger_to_capture_ms": {
+    "p50": 0.04,
+    "p95": 0.17,
+    "min": 0.03,
+    "max": 0.17
+  },
+  "capture_ms": {
+    "p50": 10.89,
+    "p95": 18.34,
+    "min": 7.36,
+    "max": 18.34
+  },
+  "queue_ms": {
+    "p50": 0.08,
+    "p95": 0.15,
+    "min": 0.03,
+    "max": 0.15
+  },
+  "save_ms": {
+    "p50": 19.14,
+    "p95": 20.55,
+    "min": 16.43,
+    "max": 20.55
+  },
+  "total_ms": {
+    "p50": 31,
+    "p95": 36.29,
+    "min": 23.91,
+    "max": 36.29
+  },
+  "bytes_mean": 793534,
+  "note": "12 back-to-back WM_HOTKEY triggers, 150 ms apart, 2560x1600 JPEG quality 92, toast enabled"
+}

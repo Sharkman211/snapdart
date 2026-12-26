@@ -1,0 +1,14 @@
+{
+  "hotkey": "F8",
+  "save_dir": "%USERPROFILE%\\Pictures\\SnapDart",
+  "format": "jpeg",
+  "backend": "auto",
+  "jpeg_quality": 92,
+  "clipboard": false,
+  "toast": true,
+  "toast_ms": 1300,
+  "sound": false,
+  "startup_balloon": true,
+  "log_file": "%LOCALAPPDATA%\\SnapDart\\capture.log",
+  "max_pending": 12
+}
