@@ -46,8 +46,9 @@
 
 1. **按 `F8`** —— 屏幕右上角（鼠标所在的显示器）弹出提示并保存截图。
 2. 截图默认保存在 `%USERPROFILE%\Pictures\SnapDart\SnapDart_YYYYMMDD_HHmmss_fff.jpg`。
-3. **右键托盘图标**：`立即截屏` / `打开截图文件夹` / `打开配置文件` / `查看性能日志` / `退出 SnapDart`。双击托盘图标也能截屏；从菜单点「立即截屏」会等 180 ms 让菜单收起再抓，不会把菜单截进去。
+3. **右键托盘图标**：`立即截屏` / `显示使用提示` / `打开截图文件夹` / `打开配置文件` / `查看性能日志` / `退出 SnapDart`。双击托盘图标也能截屏；从菜单点「立即截屏」会等 180 ms 让菜单收起再抓，不会把菜单截进去。
 4. 首次启动自动生成配置：`%APPDATA%\SnapDart\config.json`；性能日志：`%LOCALAPPDATA%\SnapDart\capture.log`（JSONL，每张图一行耗时）。
+5. 启动成功时右上角会弹出 **「SnapDart 已启动 · 按 F8 截屏」** 提示卡约 3 秒（不是主窗口；SnapDart 只驻留托盘）。再次双击 exe 会提示 **「SnapDart 已在运行」**，不会静默重开。
 
 > **配置/图片目录不可写时自动回退。** 若 `%APPDATA%\SnapDart` 拒绝访问（受限沙盒、锁定配置、部分安全软件等），程序会依次尝试 `%LOCALAPPDATA%\SnapDart` → exe 同目录的 `config.json` → `%TEMP%\SnapDart`。首次回退会在 exe 同目录生成 `config.json`、`captures\` 和 `capture.log`。如果已配置的截图目录或日志路径不可写，也会自动回退到 exe 同目录下的 `captures\` / `capture.log`（日志记 `save_dir_fallback`）。想主动启用便携模式：`SnapDart.exe --portable`。
 >
@@ -103,7 +104,7 @@
 | `clipboard` | `true` 时保存后再把图放进剪贴板（编码线程 STA 上执行；会额外占用约 0.2 s，但不会阻塞下一次抓屏）。默认 `false`。 |
 | `toast` / `toast_ms` | 右上角提示卡开关与停留时间（200–15000 ms）。 |
 | `sound` | 保存成功后播放系统提示音，默认关。 |
-| `startup_balloon` | 启动时托盘气泡提示，默认开。 |
+| `startup_balloon` | 启动时显示右上角欢迎提示卡（toast 关掉时退化为托盘气泡），默认开。 |
 | `log_file` | JSONL 性能日志路径；留空用默认，写不进去也不会影响截屏。 |
 | `max_pending` | 最多允许多少个请求在排队（默认 12），超过会提示「截屏太快了」，防止狂按爆内存。 |
 
@@ -146,6 +147,8 @@
 
 **Windows SmartScreen 提示「Windows 已保护你的电脑」**：SnapDart 没有商业代码签名证书，新编译的未签名 exe 会被 SmartScreen 拦一下，并不等于报毒。确认来源可信后：点 **「更多信息」→「仍要运行」**。如果压缩包来自网络、反复弹提示，可右键 zip → 属性 → 勾选「解除锁定」后再解压；或对解压目录里的文件执行 `Get-ChildItem -LiteralPath '解压目录' -File | Unblock-File`。不建议为此全局关闭 SmartScreen。
 
+**双击后看不到窗口，以为没启动**：SnapDart 是托盘常驻工具，**没有主窗口**。启动成功时右上角会弹出「SnapDart 已启动」提示卡（v0.1.2 起）；Windows 11 可能把新的托盘图标收进右下角 `^`（显示隐藏的图标）里，展开就能看到闪电图标。确认方法：按 F8 是否弹「已保存」提示卡；或看 exe 同目录的 `capture.log` 有没有新增记录。退出：右键托盘闪电图标 → 退出 SnapDart（或任务管理器结束 SnapDart）。
+
 **提示「读取配置失败：对路径 ...AppData\Roaming\SnapDart 的访问被拒绝」**：这是 v0.1.0 初始版本在 AppData 不可写的环境下的问题；当前版本已修复。现在会自动回退到 exe 同目录的 `config.json` 和 `captures\`，也可以显式运行 `SnapDart.exe --portable`。如果目录和 exe 都不可写，可把整个文件夹放到 `D:\SnapDart` 这类你有写权限的位置。
 
 **按 F8 没反应**：先看托盘是否有闪电图标；若游戏以管理员身份运行，SnapDart 也需要右键「以管理员身份运行」。F8 被占用时启动会弹提示，把 `hotkey` 改成 `Ctrl+Shift+F9` 等后重启。打开 `capture.log` 能看到最近一次触发有没有成功。
@@ -176,7 +179,7 @@ dist/
 └─ SharpDX.Mathematics.dll
 ```
 
-集成测试（7 个用例，约 5 秒）会真的启动托盘、占用 F8、通过 `--trigger` 和 `WM_HOTKEY` 触发截屏、验证图片可打开、提示框不抢焦点且自动隐藏、连按三次三张都成功、第二实例退出、热键释放；还会测自定义组合键、GDI+PNG、质量报告，以及 `--portable` 是否在 exe 同目录生成配置/截图/日志。测试需要 Python 3.9+ 与 Pillow（没装 Pillow 时仍会校验文件头，但会跳过像素方差检查）。**跑测试前退出已有 SnapDart；若 F8/Ctrl+Shift+F9 等被你的系统占用，对应用例会跳过并说明。**
+集成测试（8 个用例，约 6 秒）会真的启动托盘、占用 F8、通过 `--trigger` 和 `WM_HOTKEY` 触发截屏、验证图片可打开、提示框不抢焦点且自动隐藏、连按三次三张都成功、第二实例退出前显示「已在运行」、热键释放；还会测启动欢迎提示、自定义组合键、GDI+PNG、质量报告，以及 `--portable` 是否在 exe 同目录生成配置/截图/日志。测试需要 Python 3.9+ 与 Pillow（没装 Pillow 时仍会校验文件头，但会跳过像素方差检查）。**跑测试前退出已有 SnapDart；若 F8/Ctrl+Shift+F9 等被你的系统占用，对应用例会跳过并说明。**
 
 ### 目录结构
 

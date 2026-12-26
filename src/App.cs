@@ -62,7 +62,7 @@ namespace SnapDart
                 _window = new SnapDartWindow();
                 IntPtr handle = _window.Handle; // forces handle creation while hidden
                 _window.HotkeyPressed += delegate { Trigger("hotkey"); };
-                _window.InfoRequested += delegate { ShowInfoBalloon(); };
+                _window.InfoRequested += delegate { ShowAlreadyRunningToast(); };
 
                 if (!Native.RegisterHotKey(handle, Native.HOTKEY_ID,
                         hotkey.Modifiers | Native.MOD_NOREPEAT, hotkey.VirtualKey))
@@ -79,7 +79,7 @@ namespace SnapDart
                 }
                 _pipeline = new CapturePipeline(_cfg, OnCaptureCompleted);
                 _icon = CreateTrayIcon();
-                if (_cfg.startup_balloon) ShowInfoBalloon();
+                if (_cfg.startup_balloon) ShowWelcomeToast();
             }
             catch
             {
@@ -95,6 +95,9 @@ namespace SnapDart
             try { captureItem.Font = new Font(menu.Font, FontStyle.Bold); } catch { }
             captureItem.Click += delegate { DelayTrigger("tray"); };
             menu.Items.Add(captureItem);
+            ToolStripMenuItem helpItem = new ToolStripMenuItem("显示使用提示");
+            helpItem.Click += delegate { ShowWelcomeToast(); };
+            menu.Items.Add(helpItem);
             ToolStripMenuItem openItem = new ToolStripMenuItem("打开截图文件夹");
             openItem.Click += delegate { OpenFolder(); };
             menu.Items.Add(openItem);
@@ -186,14 +189,31 @@ namespace SnapDart
             }
         }
 
-        private void ShowInfoBalloon()
+        /// <summary>After launch: a topmost, click-through card (more visible than a system balloon notification).</summary>
+        private void ShowWelcomeToast()
         {
-            if (_icon == null) return;
+            if (_cleaned) return;
             try
             {
-                _icon.ShowBalloonTip(2200, "SnapDart 瞬截已就绪",
-                    "按 " + _hotkey.Text + " 立即截屏 · 截图存到 " + _cfg.save_dir +
-                    " · 右键托盘图标可打开文件夹、配置或退出。", ToolTipIcon.Info);
+                if (_toast != null && _cfg.toast)
+                    _toast.ShowToast("SnapDart 已启动 · 按 " + _hotkey.Text + " 截屏", _cfg.save_dir, 3000);
+                else if (_icon != null)
+                    _icon.ShowBalloonTip(2500, "SnapDart 已启动", "按 " + _hotkey.Text + " 截屏 · 截图存到 " + _cfg.save_dir, ToolTipIcon.Info);
+            }
+            catch { }
+        }
+
+        /// <summary>When the exe is double-clicked again while already running, show this instead of doing nothing.</summary>
+        private void ShowAlreadyRunningToast()
+        {
+            if (_cleaned) return;
+            try
+            {
+                if (_toast != null && _cfg.toast)
+                    _toast.ShowToast("SnapDart 已在运行 · 按 " + _hotkey.Text + " 截屏",
+                        "右下角托盘的闪电图标：右键可打开文件夹、配置或退出", 2800);
+                else if (_icon != null)
+                    _icon.ShowBalloonTip(2500, "SnapDart 已在运行", "按 " + _hotkey.Text + " 截屏 · 右键托盘闪电图标可打开文件夹或退出", ToolTipIcon.Info);
             }
             catch { }
         }

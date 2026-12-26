@@ -6,3 +6,9 @@ __pycache__/
 .vs/
 tests/_artifacts/
 *.tmp
+
+# Runtime/user files created beside the release binaries or by extracting a ZIP
+dist/config.json
+dist/capture.log
+dist/captures/
+dist/SnapDart-v*-win64/

@@ -14,8 +14,8 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Low-latency one-key screenshot tool for games.")]
 [assembly: AssemblyCompany("SnapDart")]
 [assembly: AssemblyProduct("SnapDart")]
-[assembly: AssemblyVersion("0.1.1.0")]
-[assembly: AssemblyFileVersion("0.1.1.0")]
+[assembly: AssemblyVersion("0.1.2.0")]
+[assembly: AssemblyFileVersion("0.1.2.0")]
 
 namespace SnapDart
 {
@@ -37,7 +37,7 @@ namespace SnapDart
 
     internal static class Program
     {
-        public const string Version = "0.1.1";
+        public const string Version = "0.1.2";
         public const string WindowTitle = "SnapDart.MessageWindow.v1";
         public const int WM_SHOWINFO = 0x8000 + 2;
         private const string MutexName = "Local\\SnapDart.SingleInstance.v1";

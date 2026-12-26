@@ -184,7 +184,7 @@ class TestCli(SnapDartTestCase):
         self.assertIn("--once", p.out)
         p = self.run_cli("--version")
         self.assertEqual(p.returncode, 0, p.err)
-        self.assertIn("0.1.1", p.out)
+        self.assertIn("0.1.2", p.out)
 
     def test_once_auto_writes_report_log_and_image(self):
         cfg_path = self.tmp / "config.json"
@@ -287,7 +287,7 @@ class TestTrayHotkey(SnapDartTestCase):
         write_config(cfg_path, shots, log, toast=True, toast_ms=250)
         p, hwnd = self.start_tray(cfg_path)
 
-        toast_hwnd = user32.FindWindowW(None, TOAST_TITLE)
+        toast_hwnd = wait_until(lambda: user32.FindWindowW(None, TOAST_TITLE) or 0, timeout=2.0, interval=0.02)
         self.assertTrue(toast_hwnd, "toast window was not pre-created")
         self.assertFalse(user32.IsWindowVisible(toast_hwnd), "toast should start hidden")
 
@@ -334,11 +334,17 @@ class TestTrayHotkey(SnapDartTestCase):
         self.assertEqual(len({r["path"] for r in ok_rows[:4]}), 4)
         self.assertEqual(user32.GetForegroundWindow(), fg_before, "toast/trigger stole foreground focus")
 
+        # Let the capture-result toasts expire so the next visibility check is caused by the second launch.
+        self.assertTrue(wait_until(lambda: not user32.IsWindowVisible(toast_hwnd), timeout=2.0, interval=0.02),
+                        "rapid-capture toast did not auto-hide")
+
         # Second normal launch should signal the running instance and exit immediately.
         p2 = subprocess.Popen([str(EXE), "--config", str(cfg_path)], cwd=str(ROOT), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self._procs.append(p2)
         self.assertEqual(p2.wait(timeout=5), 0, "second instance did not exit cleanly")
         self.assertIsNone(p.poll(), "primary instance exited unexpectedly")
+        self.assertTrue(wait_until(lambda: user32.IsWindowVisible(toast_hwnd), timeout=1.5, interval=0.02),
+                        "double-clicking again showed no visible 'already running' message")
 
         # Killing the tray app must release the global hotkey.
         p.kill()
@@ -379,6 +385,18 @@ class TestTrayHotkey(SnapDartTestCase):
         self.assertEqual(kernel32.GetLastError(), 1409)
         if conflict:
             user32.UnregisterHotKey(None, 0x7E04)
+        p.kill()
+        p.wait(timeout=5)
+
+    def test_launch_shows_visible_welcome_toast(self):
+        cfg_path = self.tmp / "welcome.json"
+        write_config(cfg_path, self.tmp / "shots", self.tmp / "welcome.jsonl",
+                     toast=True, startup_balloon=True)
+        p, hwnd = self.start_tray(cfg_path)
+        toast_hwnd = wait_until(lambda: user32.FindWindowW(None, TOAST_TITLE) or 0, timeout=2.0, interval=0.02)
+        self.assertTrue(toast_hwnd)
+        self.assertTrue(wait_until(lambda: bool(user32.IsWindowVisible(toast_hwnd)), timeout=3.0, interval=0.02),
+                        "launch did not show a visible welcome toast")
         p.kill()
         p.wait(timeout=5)
 
