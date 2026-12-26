@@ -14,8 +14,8 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Low-latency one-key screenshot tool for games.")]
 [assembly: AssemblyCompany("SnapDart")]
 [assembly: AssemblyProduct("SnapDart")]
-[assembly: AssemblyVersion("0.1.0.0")]
-[assembly: AssemblyFileVersion("0.1.0.0")]
+[assembly: AssemblyVersion("0.1.1.0")]
+[assembly: AssemblyFileVersion("0.1.1.0")]
 
 namespace SnapDart
 {
@@ -25,6 +25,7 @@ namespace SnapDart
         public bool Version;
         public bool Once;
         public bool Trigger;
+        public bool Portable;
         public int BenchmarkCount;
         public string ConfigPath;
         public string SaveDir;
@@ -36,7 +37,7 @@ namespace SnapDart
 
     internal static class Program
     {
-        public const string Version = "0.1.0";
+        public const string Version = "0.1.1";
         public const string WindowTitle = "SnapDart.MessageWindow.v1";
         public const int WM_SHOWINFO = 0x8000 + 2;
         private const string MutexName = "Local\\SnapDart.SingleInstance.v1";
@@ -60,18 +61,24 @@ namespace SnapDart
 
             if (opts.Trigger) return SendTrigger();
 
-            string configPath = opts.ConfigPath ?? ConfigStore.DefaultConfigPath;
-            try { configPath = Path.GetFullPath(configPath); } catch { }
             AppConfig cfg;
+            string configPath;
             bool created;
             try
             {
-                cfg = ConfigStore.Load(configPath, out created);
+                cfg = LoadConfig(opts, out configPath, out created);
                 if (opts.SaveDir != null) cfg.save_dir = opts.SaveDir;
                 if (opts.Format != null) cfg.format = opts.Format;
                 if (opts.Backend != null) cfg.backend = opts.Backend;
                 if (opts.Hotkey != null) cfg.hotkey = opts.Hotkey;
                 ConfigStore.Normalize(cfg);
+                string oldSaveDir = cfg.save_dir;
+                string oldLogFile = cfg.log_file;
+                ConfigStore.EnsureWritablePaths(cfg);
+                if (!string.Equals(oldSaveDir, cfg.save_dir, StringComparison.OrdinalIgnoreCase))
+                    CaptureLogger.WriteEvent(cfg.log_file, "save_dir_fallback", oldSaveDir + " -> " + cfg.save_dir);
+                if (!string.Equals(oldLogFile, cfg.log_file, StringComparison.OrdinalIgnoreCase))
+                    CaptureLogger.WriteEvent(cfg.log_file, "log_file_fallback", oldLogFile + " -> " + cfg.log_file);
             }
             catch (Exception ex)
             {
@@ -111,6 +118,9 @@ namespace SnapDart
                         break;
                     case "--trigger":
                         opts.Trigger = true;
+                        break;
+                    case "--portable":
+                        opts.Portable = true;
                         break;
                     case "--benchmark":
                     {
@@ -153,6 +163,67 @@ namespace SnapDart
             if (opts.Once && opts.BenchmarkCount > 0) { error = "--once 和 --benchmark 不能同时使用。"; return false; }
             if (opts.Trigger && (opts.Once || opts.BenchmarkCount > 0)) { error = "--trigger 不能和 --once/--benchmark 同时使用。"; return false; }
             return true;
+        }
+
+        /// <summary>
+        /// Find a usable config without assuming %APPDATA% is writable:
+        /// explicit --config / --portable first, then a portable config.json beside the exe if present,
+        /// then Roaming AppData -> LocalAppData -> exe folder -> TEMP. New fallback configs keep outputs beside them.
+        /// </summary>
+        private static AppConfig LoadConfig(CliOptions opts, out string configPath, out bool created)
+        {
+            created = false;
+            if (opts.ConfigPath != null)
+            {
+                configPath = Path.GetFullPath(opts.ConfigPath);
+                return ConfigStore.Load(configPath, out created);
+            }
+            if (opts.Portable)
+            {
+                configPath = ConfigStore.PortableConfigPath;
+                AppConfig portable = ConfigStore.Load(configPath, out created);
+                if (created)
+                {
+                    ConfigStore.UseAdjacentDefaults(portable, configPath);
+                    ConfigStore.Save(configPath, portable);
+                }
+                return portable;
+            }
+
+            string portablePath = ConfigStore.PortableConfigPath;
+            if (File.Exists(portablePath))
+            {
+                configPath = portablePath;
+                return ConfigStore.Load(portablePath, out created);
+            }
+
+            string appPath = ConfigStore.DefaultConfigPath;
+            string localPath = ConfigStore.LocalConfigPath;
+            string tempPath = ConfigStore.TempConfigPath;
+            string[] candidates = new[] { appPath, localPath, portablePath, tempPath };
+            Exception lastError = null;
+            for (int i = 0; i < candidates.Length; i++)
+            {
+                string candidate = candidates[i];
+                try
+                {
+                    bool made;
+                    AppConfig cfg = ConfigStore.Load(candidate, out made);
+                    configPath = candidate;
+                    created = made;
+                    if (made && i > 0)
+                    {
+                        ConfigStore.UseAdjacentDefaults(cfg, candidate);
+                        ConfigStore.Save(candidate, cfg);
+                    }
+                    return cfg;
+                }
+                catch (UnauthorizedAccessException ex) { lastError = ex; }
+                catch (IOException ex) { lastError = ex; }
+            }
+            throw new InvalidOperationException(
+                "无法读取或创建配置文件（已尝试 " + string.Join("、", candidates) + "）：" +
+                (lastError != null ? lastError.Message : "未知错误"));
         }
 
         private static void EnableDpiAwareness()
@@ -351,6 +422,7 @@ namespace SnapDart
             Console.WriteLine();
             Console.WriteLine("用法：");
             Console.WriteLine("  SnapDart.exe                     启动托盘，按 F8 截屏（默认）");
+            Console.WriteLine("  SnapDart.exe --portable          配置、截图、日志都放在 exe 同目录");
             Console.WriteLine("  SnapDart.exe --once              立即截一张并退出（不显示界面）");
             Console.WriteLine("  SnapDart.exe --benchmark 10      测量 N 次「抓屏 + 编码」耗时");
             Console.WriteLine("  SnapDart.exe --trigger           让正在运行的 SnapDart 马上截一张");
@@ -358,6 +430,7 @@ namespace SnapDart
             Console.WriteLine();
             Console.WriteLine("选项：");
             Console.WriteLine("  --config <path>    指定配置文件（默认 %APPDATA%\\SnapDart\\config.json）");
+            Console.WriteLine("                     %APPDATA% 不可写时自动改用 exe 同目录的 config.json");
             Console.WriteLine("  --save-dir <path>  覆盖截图目录");
             Console.WriteLine("  --format <fmt>     jpeg（默认，快）或 png（无损）");
             Console.WriteLine("  --backend <name>   auto（默认）/ dxgi（最快，单屏）/ gdi（全屏 BitBlt）");

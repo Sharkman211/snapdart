@@ -52,6 +52,37 @@ namespace SnapDart
             }
         }
 
+        public static string LocalConfigPath
+        {
+            get
+            {
+                string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppFolderName);
+                return Path.Combine(dir, "config.json");
+            }
+        }
+
+        public static string PortableConfigPath
+        {
+            get { return Path.Combine(AppDirectory, "config.json"); }
+        }
+
+        public static string TempConfigPath
+        {
+            get
+            {
+                return Path.Combine(Path.GetTempPath(), AppFolderName, "config.json");
+            }
+        }
+
+        public static string AppDirectory
+        {
+            get
+            {
+                string dir = AppDomain.CurrentDomain.BaseDirectory;
+                return string.IsNullOrEmpty(dir) ? Directory.GetCurrentDirectory() : dir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            }
+        }
+
         public static string DefaultLogPath
         {
             get
@@ -110,6 +141,91 @@ namespace SnapDart
             if (cfg.max_pending > 64) cfg.max_pending = 64;
             if (string.IsNullOrWhiteSpace(cfg.log_file)) cfg.log_file = ConfigStore.DefaultLogPath;
             else cfg.log_file = Environment.ExpandEnvironmentVariables(cfg.log_file.Trim());
+        }
+
+        /// <summary>
+        /// New config files written in a fallback location (portable/temp instead of Roaming AppData)
+        /// keep their captures and log beside the config: robust in sandboxed/locked-down environments.
+        /// </summary>
+        public static void UseAdjacentDefaults(AppConfig cfg, string configFilePath)
+        {
+            string dir = Path.GetDirectoryName(Path.GetFullPath(configFilePath));
+            if (string.IsNullOrEmpty(dir)) dir = AppDirectory;
+            cfg.save_dir = Path.Combine(dir, "captures");
+            cfg.log_file = Path.Combine(dir, "capture.log");
+            Normalize(cfg);
+        }
+
+        private static bool CanWriteDirectory(string dir)
+        {
+            if (string.IsNullOrWhiteSpace(dir)) return false;
+            string probe = null;
+            try
+            {
+                Directory.CreateDirectory(dir);
+                probe = Path.Combine(dir, ".snapdart-write-test-" + Guid.NewGuid().ToString("N") + ".tmp");
+                File.WriteAllText(probe, "ok");
+                File.Delete(probe);
+                return true;
+            }
+            catch
+            {
+                try { if (probe != null && File.Exists(probe)) File.Delete(probe); } catch { }
+                return false;
+            }
+        }
+
+        private static bool CanWriteFile(string file)
+        {
+            if (string.IsNullOrWhiteSpace(file)) return false;
+            try
+            {
+                string dir = Path.GetDirectoryName(file);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                using (FileStream fs = new FileStream(file, FileMode.Append, FileAccess.Write, FileShare.ReadWrite))
+                {
+                    fs.Flush();
+                }
+                return true;
+            }
+            catch { return false; }
+        }
+
+        /// <summary>
+        /// If the configured save folder or log file is not writable (e.g. a sandboxed launch, a locked-down
+        /// profile, or a removed drive), fall back to the exe folder / LocalAppData / TEMP in that order.
+        /// Updates cfg in memory; callers show/use the effective path.
+        /// </summary>
+        public static void EnsureWritablePaths(AppConfig cfg)
+        {
+            if (!CanWriteDirectory(cfg.save_dir))
+            {
+                string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                string[] dirs = new[]
+                {
+                    Path.Combine(AppDirectory, "captures"),
+                    Path.Combine(local, AppFolderName, "captures"),
+                    Path.Combine(Path.GetTempPath(), AppFolderName, "captures")
+                };
+                foreach (string dir in dirs)
+                {
+                    if (CanWriteDirectory(dir)) { cfg.save_dir = dir; break; }
+                }
+            }
+
+            if (!CanWriteFile(cfg.log_file))
+            {
+                string[] files = new[]
+                {
+                    Path.Combine(Path.GetDirectoryName(cfg.save_dir) ?? AppDirectory, "capture.log"),
+                    Path.Combine(AppDirectory, "capture.log"),
+                    Path.Combine(Path.GetTempPath(), AppFolderName, "capture.log")
+                };
+                foreach (string file in files)
+                {
+                    if (CanWriteFile(file)) { cfg.log_file = file; break; }
+                }
+            }
         }
 
         public static void Save(string path, AppConfig cfg)

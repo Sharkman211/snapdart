@@ -2,35 +2,35 @@
   "count": 12,
   "backend": "DXGI Desktop Duplication",
   "trigger_to_capture_ms": {
-    "p50": 0.04,
-    "p95": 0.17,
-    "min": 0.03,
-    "max": 0.17
+    "p50": 0.02,
+    "p95": 0.1,
+    "min": 0.02,
+    "max": 0.1
   },
   "capture_ms": {
-    "p50": 10.89,
-    "p95": 18.34,
-    "min": 7.36,
-    "max": 18.34
+    "p50": 7.77,
+    "p95": 11.15,
+    "min": 5.86,
+    "max": 11.15
   },
   "queue_ms": {
-    "p50": 0.08,
-    "p95": 0.15,
-    "min": 0.03,
-    "max": 0.15
+    "p50": 0.04,
+    "p95": 0.17,
+    "min": 0.02,
+    "max": 0.17
   },
   "save_ms": {
-    "p50": 19.14,
-    "p95": 20.55,
-    "min": 16.43,
-    "max": 20.55
+    "p50": 13.26,
+    "p95": 15.05,
+    "min": 12.07,
+    "max": 15.05
   },
   "total_ms": {
-    "p50": 31,
-    "p95": 36.29,
-    "min": 23.91,
-    "max": 36.29
+    "p50": 21.16,
+    "p95": 24.53,
+    "min": 19.15,
+    "max": 24.53
   },
-  "bytes_mean": 793534,
-  "note": "12 back-to-back WM_HOTKEY triggers, 150 ms apart, 2560x1600 JPEG quality 92, toast enabled"
+  "bytes_mean": 872984,
+  "note": "12 back-to-back WM_HOTKEY triggers, 150 ms apart, 2560x1600 JPEG quality 92, toast enabled; SnapDart 0.1.1"
 }

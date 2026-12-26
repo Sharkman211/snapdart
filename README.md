@@ -7,15 +7,15 @@
 
 ## 它为什么快
 
-1. **系统级热键，不挂游戏。** `RegisterHotKey(F8)` + `MOD_NOREPEAT`；不装键盘钩子、不轮询键鼠、不注入/挂载任何游戏进程。按一下只往队列里放一个请求对象；从触达到抓屏线程开始处理（中位）仅 **0.04 ms**。
+1. **系统级热键，不挂游戏。** `RegisterHotKey(F8)` + `MOD_NOREPEAT`；不装键盘钩子、不轮询键鼠、不注入/挂载任何游戏进程。按一下只往队列里放一个请求对象；从触达到抓屏线程开始处理（中位）仅 **0.02 ms**。
 2. **抓屏和编码彻底拆开。**
-   - 抓屏线程（优先级 AboveNormal）用 **DXGI Desktop Duplication** 取当前桌面画面（2560×1600 实测约 **11 ms**，含拷贝到 CPU 缓冲）。
-   - 编码线程（优先级 BelowNormal）把画面写 JPEG/PNG 到磁盘（JPEG q92 约 **17–20 ms**，包含编码与写文件）。
+   - 抓屏线程（优先级 AboveNormal）用 **DXGI Desktop Duplication** 取当前桌面画面（2560×1600 实测约 **7 ms**，含拷贝到 CPU 缓冲）。
+   - 编码线程（优先级 BelowNormal）把画面写 JPEG/PNG 到磁盘（JPEG q92 约 **11–13 ms**，包含编码与写文件）。
    - 编码再慢也不会挡下一次截屏；连续按三次，三张都会落盘。
-3. **默认 JPEG q92，而不是卡在 PNG 上。** 2560×1600 的 PNG 编码约 170 ms；JPEG 只要 17 ms 左右。想无损就把 `format` 改成 `"png"`——它仍在后台线程编码，不会阻塞抓屏。
-4. **提示不打扰游戏。** 右上角出现一张深色小卡片：「已保存 2560 × 1600 · 捕获 11 ms · 总 31 ms」。它是 `WS_EX_NOACTIVATE | WS_EX_TRANSPARENT` 的置顶、点击穿透窗口，不会抢焦点，并在显示约 1.3 秒后消失。
+3. **默认 JPEG q92，而不是卡在 PNG 上。** 2560×1600 的 PNG 编码约 100 ms；JPEG 只要 11 ms 左右。想无损就把 `format` 改成 `"png"`——它仍在后台线程编码，不会阻塞抓屏。
+4. **提示不打扰游戏。** 右上角出现一张深色小卡片：「已保存 2560 × 1600 · 捕获 8 ms · 总 21 ms」。它是 `WS_EX_NOACTIVATE | WS_EX_TRANSPARENT` 的置顶、点击穿透窗口，不会抢焦点，并在显示约 1.3 秒后消失。
 5. **提示框不会污染截图。** 先抓屏、后显示提示；并且提示框设置了 `WDA_EXCLUDEFROMCAPTURE`，即使上一张提示还在、马上按下一张，截图里也不会出现提示框。
-6. **有保底。** 多显示器、横竖屏旋转、DXGI 初始化失败或访问丢失时，`auto` 会自动回退到覆盖整个虚拟桌面的 GDI BitBlt 后端（2560×1600 实测约 39 ms 抓屏、54 ms 总计）。也可用 `backend: "gdi"` 强制使用。
+6. **有保底。** 多显示器、横竖屏旋转、DXGI 初始化失败或访问丢失时，`auto` 会自动回退到覆盖整个虚拟桌面的 GDI BitBlt 后端（2560×1600 实测约 33 ms 抓屏、44 ms 总计）。也可用 `backend: "gdi"` 强制使用。
 
 > 口径：都是**本机实测**，Windows 11 / Intel UHD Graphics / 2560×1600 单显示器 / 32 逻辑核。不同显卡、分辨率、DPI、磁盘速度会不同；PNG 数字尤其受画面复杂度影响。原始 JSON 见 [docs/benchmark-dxgi-jpeg.json](docs/benchmark-dxgi-jpeg.json)、[docs/benchmark-dxgi-png.json](docs/benchmark-dxgi-png.json)、[docs/benchmark-gdi-jpeg.json](docs/benchmark-gdi-jpeg.json)，可自行跑 `--benchmark` 复测。
 
@@ -23,32 +23,34 @@
 
 | 后端 / 格式 | 抓屏 p50 | 编码（到内存）p50 | 抓屏+编码 p50 | p95 |
 | --- | ---: | ---: | ---: | ---: |
-| **DXGI + JPEG q92（默认）** | 10.94 ms | 17.03 ms | **28.33 ms** | 33.37 ms |
-| DXGI + PNG | 11.98 ms | 168.02 ms | 181.17 ms | 184.20 ms |
-| GDI + JPEG q92 | 38.96 ms | 14.64 ms | 53.74 ms | 57.00 ms |
+| **DXGI + JPEG q92（默认）** | 6.50 ms | 11.45 ms | **17.85 ms** | 20.79 ms |
+| DXGI + PNG | 10.71 ms | 99.66 ms | 109.33 ms | 117.96 ms |
+| GDI + JPEG q92 | 32.73 ms | 11.22 ms | 43.69 ms | 47.85 ms |
 
 真实托盘进程、按热键到文件落盘的端到端测量（12 次连续触发、每次间隔 150 ms、全部成功）：
 
 | 指标 | p50 | p95 |
 | --- | ---: | ---: |
-| 触发 → 开始抓屏 | 0.04 ms | 0.17 ms |
-| 抓屏（DXGI） | 10.89 ms | 18.34 ms |
-| 编码 + 写文件 | 19.14 ms | 20.55 ms |
-| **触发 → 文件落盘** | **31.0 ms** | **36.3 ms** |
+| 触发 → 开始抓屏 | 0.02 ms | 0.10 ms |
+| 抓屏（DXGI） | 7.77 ms | 11.15 ms |
+| 编码 + 写文件 | 13.26 ms | 15.05 ms |
+| **触发 → 文件落盘** | **21.16 ms** | **24.53 ms** |
 
-（`docs/benchmark-e2e.json`；该测量的 12 次是连发，所以 `queue_ms` 会随排队略升，反而更接近「手速快」的场景。单次触发实测 29–35 ms。）
+（`docs/benchmark-e2e.json`；该测量的 12 次是连发，所以 `queue_ms` 会随排队略升，反而更接近「手速快」的场景。此前系统较忙的一轮同机同分辨率测得 p50 31.0 ms，v0.1.1 复测为 21.16 ms——延迟受系统负载影响，但量级稳定在几十毫秒内。）
 
 ---
 
 ## 30 秒上手
 
-**直接运行：** 双击 [`dist/SnapDart.exe`](dist/SnapDart.exe)。没有窗口，只有系统托盘里的一个闪电图标。
+**直接运行：** 双击 `SnapDart.exe`（源码目录里在 `dist\SnapDart.exe`；便携压缩包内就在根目录）。没有窗口，只有系统托盘里的一个闪电图标。
 
 1. **按 `F8`** —— 屏幕右上角（鼠标所在的显示器）弹出提示并保存截图。
 2. 截图默认保存在 `%USERPROFILE%\Pictures\SnapDart\SnapDart_YYYYMMDD_HHmmss_fff.jpg`。
 3. **右键托盘图标**：`立即截屏` / `打开截图文件夹` / `打开配置文件` / `查看性能日志` / `退出 SnapDart`。双击托盘图标也能截屏；从菜单点「立即截屏」会等 180 ms 让菜单收起再抓，不会把菜单截进去。
 4. 首次启动自动生成配置：`%APPDATA%\SnapDart\config.json`；性能日志：`%LOCALAPPDATA%\SnapDart\capture.log`（JSONL，每张图一行耗时）。
 
+> **配置/图片目录不可写时自动回退。** 若 `%APPDATA%\SnapDart` 拒绝访问（受限沙盒、锁定配置、部分安全软件等），程序会依次尝试 `%LOCALAPPDATA%\SnapDart` → exe 同目录的 `config.json` → `%TEMP%\SnapDart`。首次回退会在 exe 同目录生成 `config.json`、`captures\` 和 `capture.log`。如果已配置的截图目录或日志路径不可写，也会自动回退到 exe 同目录下的 `captures\` / `capture.log`（日志记 `save_dir_fallback`）。想主动启用便携模式：`SnapDart.exe --portable`。
+>
 > **关闭已有 SnapDart 实例**：第二次双击 exe 不会开第二个实例，只会让托盘里的那个弹一句「已在运行」。
 > **F8 被别的程序占用**：启动时会弹出提示并退出；改 `hotkey` 后重启即可（见下）。
 > **如果游戏以管理员身份运行**：也请右键 `SnapDart.exe` →「以管理员身份运行」，否则高完整性的游戏窗口可能收不到低权限进程的全局热键。
@@ -95,7 +97,7 @@
 | --- | --- |
 | `hotkey` | 全局热键。`F8`（默认）；支持 `F1`–`F24`、`A`–`Z`、`0`–`9`、`PrintScreen`、`Space` 等按键名，可加 `Ctrl` / `Alt` / `Shift` / `Win`，例如 `"Ctrl+Shift+F9"`。 |
 | `save_dir` | 截图保存目录，支持 `%ENV%` 环境变量。不存在会自动创建。 |
-| `format` | `"jpeg"`（默认，约 0.8 MB / 张）或 `"png"`（无损，约 3–4 MB / 张）。 |
+| `format` | `"jpeg"`（默认，约 0.85 MB / 张）或 `"png"`（无损，约 4 MB / 张）。 |
 | `backend` | `auto`（默认）：单显示器横屏用 DXGI，否则回退 GDI；`dxgi` 优先 DXGI；`gdi` 强制全虚拟桌面 BitBlt。 |
 | `jpeg_quality` | JPEG 质量 1–100，默认 92。 |
 | `clipboard` | `true` 时保存后再把图放进剪贴板（编码线程 STA 上执行；会额外占用约 0.2 s，但不会阻塞下一次抓屏）。默认 `false`。 |
@@ -118,6 +120,7 @@
 | `--once` | 立即截一张，写完文件就退出；不显示提示、不常驻。 |
 | `--benchmark N` | 测 N 次「抓屏 + 编码到内存」的 min / mean / p50 / p95 / max；可配 `--format` 与 `--backend`。 |
 | `--trigger` | 向正在运行的实例投递热键消息，立即截屏。 |
+| `--portable` | 便携模式：配置、截图、日志都放在 exe 同目录（`config.json` / `captures\` / `capture.log`）。 |
 | `--config <path>` | 使用指定配置文件（不存在会生成一份默认的）。 |
 | `--save-dir <path>` / `--format <jpeg\|png>` / `--backend <auto\|dxgi\|gdi>` / `--hotkey <keys>` | 临时覆盖对应配置项。 |
 | `--report <path>` | 把 `--once` / `--benchmark` 结果写成 JSON。 |
@@ -133,9 +136,19 @@
 - **HDR**：DXGI 路径请求的是 `B8G8R8A8_UNORM`，得到的是 SDR 合成后的桌面；与 HDR 截图工具的结果可能不同。
 - **光标**：本版本不把鼠标指针画进截图（桌面复制本身也不含硬件光标层）。
 - **反作弊 / 全屏独占**：SnapDart 不挂钩、不注入、不修改任何游戏文件，只用系统全局热键与公开截图 API；但个别反作弊仍可能限制第三方截图工具，请遵守游戏规则。
-- **启动前的预热**：托盘常驻时 DXGI 设备在后台先初始化（本机约 100–200 ms），按热键走的是 30 ms 级热路径；`--once` 是冷启动，所以会多 100–200 ms。
+- **启动前的预热**：托盘常驻时 DXGI 设备在后台先初始化（本机约 100–250 ms），按热键走的是 20 ms 级热路径；`--once` 是冷启动，所以会多 100–250 ms。
 - **报错处理**：磁盘满/目录无权限时会弹「截屏失败」提示卡并写日志，不会静默丢图或崩溃。
 - **版本**：仅 Windows 10/11（x64）测试；依赖系统自带的 .NET Framework 4.8 与 `d3d11.dll` / `dxgi.dll`。
+
+---
+
+## 常见问题
+
+**Windows SmartScreen 提示「Windows 已保护你的电脑」**：SnapDart 没有商业代码签名证书，新编译的未签名 exe 会被 SmartScreen 拦一下，并不等于报毒。确认来源可信后：点 **「更多信息」→「仍要运行」**。如果压缩包来自网络、反复弹提示，可右键 zip → 属性 → 勾选「解除锁定」后再解压；或对解压目录里的文件执行 `Get-ChildItem -LiteralPath '解压目录' -File | Unblock-File`。不建议为此全局关闭 SmartScreen。
+
+**提示「读取配置失败：对路径 ...AppData\Roaming\SnapDart 的访问被拒绝」**：这是 v0.1.0 初始版本在 AppData 不可写的环境下的问题；当前版本已修复。现在会自动回退到 exe 同目录的 `config.json` 和 `captures\`，也可以显式运行 `SnapDart.exe --portable`。如果目录和 exe 都不可写，可把整个文件夹放到 `D:\SnapDart` 这类你有写权限的位置。
+
+**按 F8 没反应**：先看托盘是否有闪电图标；若游戏以管理员身份运行，SnapDart 也需要右键「以管理员身份运行」。F8 被占用时启动会弹提示，把 `hotkey` 改成 `Ctrl+Shift+F9` 等后重启。打开 `capture.log` 能看到最近一次触发有没有成功。
 
 ---
 
@@ -163,7 +176,7 @@ dist/
 └─ SharpDX.Mathematics.dll
 ```
 
-集成测试（6 个用例，约 4 秒）会真的启动托盘、占用 F8、通过 `--trigger` 和 `WM_HOTKEY` 触发截屏、验证图片可打开、提示框不抢焦点且自动隐藏、连按三次三张都成功、第二实例退出、热键释放；还会测自定义组合键、GDI+PNG 和质量报告。测试需要 Python 3.9+ 与 Pillow（没装 Pillow 时仍会校验文件头，但会跳过像素方差检查）。**跑测试前退出已有 SnapDart；若 F8/Ctrl+Shift+F9 等被你的系统占用，对应用例会跳过并说明。**
+集成测试（7 个用例，约 5 秒）会真的启动托盘、占用 F8、通过 `--trigger` 和 `WM_HOTKEY` 触发截屏、验证图片可打开、提示框不抢焦点且自动隐藏、连按三次三张都成功、第二实例退出、热键释放；还会测自定义组合键、GDI+PNG、质量报告，以及 `--portable` 是否在 exe 同目录生成配置/截图/日志。测试需要 Python 3.9+ 与 Pillow（没装 Pillow 时仍会校验文件头，但会跳过像素方差检查）。**跑测试前退出已有 SnapDart；若 F8/Ctrl+Shift+F9 等被你的系统占用，对应用例会跳过并说明。**
 
 ### 目录结构
 
@@ -203,7 +216,7 @@ RegisterHotKey(F8) ──WM_HOTKEY──▶ 只入队（<0.2 ms）
 细节见代码注释与 [`docs/benchmark-e2e.json`](docs/benchmark-e2e.json)。性能日志一行示例（实际输出，路径省略）：
 
 ```json
-{"ts":"2026-12-26 16:18:03.123","ok":true,"source":"hotkey","backend":"DXGI Desktop Duplication","format":"jpeg","width":2560,"height":1600,"bytes":793534,"trigger_to_capture_ms":0.04,"capture_ms":10.89,"queue_ms":0.08,"save_ms":19.14,"total_ms":31.0}
+{"ts":"2026-12-26 16:45:00.123","ok":true,"source":"hotkey","backend":"DXGI Desktop Duplication","format":"jpeg","width":2560,"height":1600,"bytes":872984,"trigger_to_capture_ms":0.02,"capture_ms":7.77,"queue_ms":0.04,"save_ms":13.26,"total_ms":21.16}
 ```
 
 ---

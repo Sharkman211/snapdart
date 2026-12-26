@@ -184,7 +184,7 @@ class TestCli(SnapDartTestCase):
         self.assertIn("--once", p.out)
         p = self.run_cli("--version")
         self.assertEqual(p.returncode, 0, p.err)
-        self.assertIn("0.1.0", p.out)
+        self.assertIn("0.1.1", p.out)
 
     def test_once_auto_writes_report_log_and_image(self):
         cfg_path = self.tmp / "config.json"
@@ -242,6 +242,30 @@ class TestCli(SnapDartTestCase):
             self.assertGreater(stats["p50"], 0, key)
             self.assertLess(stats["p50"], 2000, key)
         self.assertGreater(data["output_bytes_mean"], 1000)
+
+    def test_portable_mode_creates_adjacent_config_and_capture(self):
+        portable = self.tmp / "portable"
+        portable.mkdir()
+        for f in [ROOT / "dist" / "SnapDart.exe"] + sorted((ROOT / "dist").glob("SharpDX*.dll")):
+            shutil.copy2(f, portable / f.name)
+        report = self.tmp / "portable-report.json"
+        p = subprocess.run(
+            [str(portable / "SnapDart.exe"), "--portable", "--once", "--report", str(report)],
+            cwd=str(portable), stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=90,
+        )
+        out = p.stdout.decode("utf-8", "replace")
+        err = p.stderr.decode("utf-8", "replace")
+        self.assertEqual(p.returncode, 0, out + err)
+        cfg_path = portable / "config.json"
+        self.assertTrue(cfg_path.exists(), "portable config was not created beside the exe")
+        cfg = json.loads(cfg_path.read_text(encoding="utf-8-sig"))
+        self.assertEqual(Path(cfg["save_dir"]).resolve(), (portable / "captures").resolve())
+        self.assertEqual(Path(cfg["log_file"]).resolve(), (portable / "capture.log").resolve())
+        data = json.loads(report.read_text(encoding="utf-8"))
+        self.assertTrue(data["ok"])
+        self.assertEqual(Path(data["path"]).parent.resolve(), (portable / "captures").resolve())
+        self.assert_image_ok(data["path"], data["width"], data["height"], "jpeg")
+        self.assertTrue((portable / "capture.log").exists())
 
 
 class TestTrayHotkey(SnapDartTestCase):
