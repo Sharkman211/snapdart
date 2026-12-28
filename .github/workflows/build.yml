@@ -1,0 +1,36 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Compile with the built-in .NET Framework csc.exe
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1
+
+      - name: Package portable ZIP and smoke-check
+        shell: pwsh
+        run: |
+          python tools/package.py
+          python tools/smoke_check.py
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SnapDart-win64
+          path: dist/SnapDart-v*-win64.zip
+          if-no-files-found: error

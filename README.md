@@ -1,7 +1,15 @@
 <p align="center"><img src="assets/icon.png" width="112" alt="SnapDart icon"></p>
 <h1 align="center">SnapDart · 瞬截</h1>
 <p align="center"><strong>游戏里按一下 F8（或 Ctrl+Alt+S），屏幕已经存好了。</strong><br>
-面向 Windows 10/11 的低延迟一键截屏工具 · 原生 110 KB exe · 无控制台、无弹窗、不抢焦点</p>
+面向 Windows 10/11 的低延迟一键截屏工具 · 原生约 114 KB exe · 无控制台、无弹窗、不抢焦点</p>
+<p align="center">
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-22c55e.svg"></a>
+  <img alt="Platform: Windows 10/11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0ea5e9.svg">
+  <img alt="Version: v0.1.3" src="https://img.shields.io/badge/version-v0.1.3-f97316.svg">
+  <a href="dist/SnapDart-v0.1.3-win64.zip"><img alt="Download portable ZIP" src="https://img.shields.io/badge/download-ZIP%20v0.1.3-6366f1.svg"></a>
+</p>
+
+> A low-latency, one-key screenshot tool for Windows 10/11 games: DXGI Desktop Duplication capture, an async JPEG/PNG encoder, a tray icon and a non-activating toast. `F8` / `Ctrl+Alt+S`. See [CHANGELOG.md](CHANGELOG.md) for version history.
 
 ---
 
@@ -177,13 +185,16 @@ cd snapdart
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 
 python tests\test_snapdart.py -v
+
+# 重新生成便携 zip（版本号自动取 src/Program.cs 的 Version）
+python tools\package.py
 ```
 
 构建产物：
 
 ```
 dist/
-├─ SnapDart.exe            # 约 110 KB，图标和 DPI manifest 已内嵌
+├─ SnapDart.exe            # 约 114 KB，图标和 DPI manifest 已内嵌
 ├─ SharpDX.dll             # 以下四个是 DXGI 后端的托管绑定（MIT）
 ├─ SharpDX.DXGI.dll
 ├─ SharpDX.Direct3D11.dll
@@ -209,11 +220,15 @@ snapdart/
 │  └─ Benchmark.cs        # 合成基准
 ├─ lib/                   # SharpDX 4.2.0 net45 DLL
 ├─ assets/icon.ico|png    # 闪电应用图标
-├─ dist/                  # 构建好的可运行版本
+├─ dist/                  # 构建好的可运行版本与便携 zip
 ├─ tests/test_snapdart.py # 真实桌面集成测试
 ├─ docs/benchmark-*.json  # 本机基准原始数据
+├─ tools/package.py       # 生成便携 zip（读取 Program.Version）
+├─ .github/workflows/     # GitHub Actions：Windows 构建 + 打包 + CLI 冒烟
 ├─ app.manifest           # PerMonitorV2 DPI + Common Controls
 ├─ build.ps1 / build.cmd
+├─ CHANGELOG.md
+├─ CONTRIBUTING.md
 ├─ LICENSE
 └─ THIRD-PARTY-NOTICES.md # SharpDX（MIT）
 ```
@@ -248,4 +263,4 @@ RegisterHotKey(F8 / Ctrl+Alt+S) ──WM_HOTKEY──▶ 只入队（<0.2 ms）
 
 ## License
 
-[MIT](LICENSE) © 2026 SnapDart contributors。DXGI 后端使用 [SharpDX](https://github.com/sharpdx/SharpDX) 4.2.0（MIT，见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)）。
+[MIT](LICENSE) © 2026 SnapDart contributors。DXGI 后端使用 [SharpDX](https://github.com/sharpdx/SharpDX) 4.2.0（MIT，见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)）。版本记录见 [CHANGELOG.md](CHANGELOG.md)，参与贡献见 [CONTRIBUTING.md](CONTRIBUTING.md)。
